@@ -37,9 +37,15 @@ class Face(
 
 class Hit(val face: Face, val x: Int, val y: Int)
 
-class SkinPart(val faces: List<Face>, val overlay: Boolean, val color: Int)
+class SkinPart(val faces: List<Face>, val overlay: Boolean, val color: Int, val name: String = "")
 
 object Geometry {
+
+    /** Nomes das partes do corpo (usados no editor 2D). */
+    val PART_NAMES = listOf("Cabeça", "Corpo", "Braço D", "Braço E", "Perna D", "Perna E")
+
+    /** Rótulos das faces, na mesma ordem de makeBox. */
+    val FACE_LABELS = listOf("Frente", "Costas", "Direita", "Esquerda", "Topo", "Base")
 
     /** Caixa do Minecraft. px,py,pz = canto minimo. w,h,d = tamanho em pixels da skin. */
     fun makeBox(
@@ -80,25 +86,26 @@ object Geometry {
         val list = ArrayList<SkinPart>()
 
         fun add(
+            name: String,
             px: Float, py: Float, pz: Float, w: Int, h: Int, d: Int,
             bu: Int, bv: Int, ou: Int, ov: Int, inf: Float, color: Int
         ) {
-            list.add(SkinPart(makeBox(px, py, pz, w, h, d, 0f, bu, bv), false, color))
-            list.add(SkinPart(makeBox(px, py, pz, w, h, d, inf, ou, ov), true, 0))
+            list.add(SkinPart(makeBox(px, py, pz, w, h, d, 0f, bu, bv), false, color, name))
+            list.add(SkinPart(makeBox(px, py, pz, w, h, d, inf, ou, ov), true, 0, name))
         }
 
         // cabeca
-        add(-4f, 24f, -4f, 8, 8, 8, 0, 0, 32, 0, 0.5f, skin)
+        add(PART_NAMES[0], -4f, 24f, -4f, 8, 8, 8, 0, 0, 32, 0, 0.5f, skin)
         // corpo
-        add(-4f, 12f, -2f, 8, 12, 4, 16, 16, 16, 32, 0.3f, shirt)
+        add(PART_NAMES[1], -4f, 12f, -2f, 8, 12, 4, 16, 16, 16, 32, 0.3f, shirt)
         // braco direito
-        add((-4 - aw).toFloat(), 12f, -2f, aw, 12, 4, 40, 16, 40, 32, 0.3f, skin)
+        add(PART_NAMES[2], (-4 - aw).toFloat(), 12f, -2f, aw, 12, 4, 40, 16, 40, 32, 0.3f, skin)
         // braco esquerdo
-        add(4f, 12f, -2f, aw, 12, 4, 32, 48, 48, 48, 0.3f, skin)
+        add(PART_NAMES[3], 4f, 12f, -2f, aw, 12, 4, 32, 48, 48, 48, 0.3f, skin)
         // perna direita
-        add(-4f, 0f, -2f, 4, 12, 4, 0, 16, 0, 32, 0.3f, pants)
+        add(PART_NAMES[4], -4f, 0f, -2f, 4, 12, 4, 0, 16, 0, 32, 0.3f, pants)
         // perna esquerda
-        add(0f, 0f, -2f, 4, 12, 4, 16, 48, 0, 48, 0.3f, pants)
+        add(PART_NAMES[5], 0f, 0f, -2f, 4, 12, 4, 16, 48, 0, 48, 0.3f, pants)
         return list
     }
 

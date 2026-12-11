@@ -13,6 +13,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.SeekBar
@@ -42,6 +43,12 @@ class MainActivity : Activity() {
     private lateinit var layer2: TextView
     private lateinit var eyeChip: TextView
     private lateinit var slimChip: TextView
+    private lateinit var editor2d: SkinEditor2D
+    private lateinit var modeChip: TextView
+    private lateinit var partScroll: HorizontalScrollView
+    private lateinit var layerToggle: TextView
+    private val partChips = HashMap<String, TextView>()
+    private var is2D = false
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
@@ -93,6 +100,11 @@ class MainActivity : Activity() {
         skinView.onColorPicked = { c -> setColor(c) }
         skinView.onStrokeEnd = { runOnUiThread { updateUndoUi() } }
 
+        editor2d = SkinEditor2D(this, doc)
+        editor2d.visibility = View.GONE
+        editor2d.onColorPicked = { c -> setColor(c) }
+        editor2d.onStrokeEnd = { runOnUiThread { updateUndoUi() } }
+
         val root = LinearLayout(this)
         root.orientation = LinearLayout.VERTICAL
         root.setBackgroundColor(Color.rgb(27, 27, 32))
@@ -114,6 +126,7 @@ class MainActivity : Activity() {
             top.addView(c, lp)
             return c
         }
+        modeChip = topChip("Editor 2D") { toggleMode() }
         topChip("Novo") { confirmNew() }
         topChip("Importar") { pickImage() }
         topChip("Salvar PNG") { createDocument("image/png", "skin.png", REQ_PNG) }
@@ -123,23 +136,64 @@ class MainActivity : Activity() {
         undoChip = topChip("Desfazer") {
             doc.undo()
             updateUndoUi()
-            skinView.requestRender()
+            refreshViews()
         }
         redoChip = topChip("Refazer") {
             doc.redo()
             updateUndoUi()
-            skinView.requestRender()
+            refreshViews()
         }
         topScroll.addView(top)
         root.addView(topScroll)
 
-        root.addView(skinView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        val stage = FrameLayout(this)
+        stage.addView(
+            skinView,
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        )
+        stage.addView(
+            editor2d,
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        )
+        root.addView(stage, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
         // painel de baixo
         val panel = LinearLayout(this)
         panel.orientation = LinearLayout.VERTICAL
         panel.setBackgroundColor(Color.rgb(37, 37, 43))
         panel.setPadding(dp(8), dp(8), dp(8), dp(8))
+
+        // linha do editor 2D: toggle da camada 2 + partes do corpo
+        partScroll = HorizontalScrollView(this)
+        partScroll.isHorizontalScrollBarEnabled = false
+        partScroll.visibility = View.GONE
+        val partBar = LinearLayout(this)
+        partBar.orientation = LinearLayout.HORIZONTAL
+        fun addPartChip(v: TextView) {
+            val lp = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+            lp.setMargins(dp(3), 0, dp(3), 0)
+            partBar.addView(v, lp)
+        }
+        layerToggle = chip("Camada 2: OFF", 12f, 12) { selectLayer(!skinView.activeOverlay) }
+        addPartChip(layerToggle)
+        val allChip = chip("Tudo", 12f, 12) { selectPart(null) }
+        partChips[""] = allChip
+        addPartChip(allChip)
+        for (name in Geometry.PART_NAMES) {
+            val c = chip(name, 12f, 12) { selectPart(name) }
+            partChips[name] = c
+            addPartChip(c)
+        }
+        partScroll.addView(partBar)
+        val partLp = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+        partLp.bottomMargin = dp(6)
+        panel.addView(partScroll, partLp)
 
         val layerRow = LinearLayout(this)
         layerRow.orientation = LinearLayout.HORIZONTAL
@@ -221,6 +275,8 @@ class MainActivity : Activity() {
         setContentView(root)
 
         selectLayer(false)
+        selectPart(null)
+        styleChip(modeChip, false)
         setTool(Tool.PENCIL)
         setColor(skinView.color)
         styleChip(eyeChip, true)
@@ -242,23 +298,49 @@ class MainActivity : Activity() {
 
     private fun setTool(t: Tool) {
         skinView.tool = t
+        editor2d.tool = t
         for ((k, v) in toolChips) styleChip(v, k == t)
     }
 
     private fun setColor(c: Int) {
         skinView.color = c
+        editor2d.color = c
         swatch.background = swatchDrawable(c)
+    }
+
+    private fun refreshViews(refit: Boolean = false) {
+        skinView.requestRender()
+        if (refit) editor2d.refit() else editor2d.invalidate()
     }
 
     private fun selectLayer(overlay: Boolean) {
         skinView.activeOverlay = overlay
+        editor2d.activeOverlay = overlay
         if (overlay) {
             skinView.showOverlay = true
             styleChip(eyeChip, true)
         }
         styleChip(layer1, !overlay)
         styleChip(layer2, overlay)
-        skinView.requestRender()
+        layerToggle.text = if (overlay) "Camada 2: ON" else "Camada 2: OFF"
+        styleChip(layerToggle, overlay)
+        refreshViews()
+    }
+
+    private fun selectPart(name: String?) {
+        editor2d.partFilter = name
+        for ((k, v) in partChips) styleChip(v, k == (name ?: ""))
+    }
+
+    private fun toggleMode() {
+        is2D = !is2D
+        skinView.visibility = if (is2D) View.GONE else View.VISIBLE
+        editor2d.visibility = if (is2D) View.VISIBLE else View.GONE
+        partScroll.visibility = if (is2D) View.VISIBLE else View.GONE
+        modeChip.text = if (is2D) "Ver 3D" else "Editor 2D"
+        styleChip(modeChip, is2D)
+        toolChips[Tool.ROTATE]?.text = if (is2D) "Mover" else "Girar"
+        if (is2D) editor2d.refit() else skinView.requestRender()
     }
 
     private fun toggleEye() {
@@ -266,13 +348,13 @@ class MainActivity : Activity() {
         skinView.showOverlay = show
         styleChip(eyeChip, show)
         if (!show && skinView.activeOverlay) selectLayer(false)
-        skinView.requestRender()
+        refreshViews()
     }
 
     private fun toggleSlim() {
         doc.setSlim(!doc.slim)
         styleChip(slimChip, doc.slim)
-        skinView.requestRender()
+        refreshViews(true)
     }
 
     private fun updateUndoUi() {
@@ -287,7 +369,7 @@ class MainActivity : Activity() {
             .setPositiveButton("Criar") { _, _ ->
                 doc.newSkin()
                 updateUndoUi()
-                skinView.requestRender()
+                refreshViews()
             }
             .setNegativeButton("Cancelar", null)
             .show()
@@ -433,7 +515,7 @@ class MainActivity : Activity() {
         }
         styleChip(slimChip, doc.slim)
         updateUndoUi()
-        skinView.requestRender()
+        refreshViews(true)
         toast("Skin importada")
     }
 
